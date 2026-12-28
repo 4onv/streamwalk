@@ -1,0 +1,6 @@
+stream,from,to,kg_h,temp_c,bar_a,vapor_mol_pct
+Feed,,V-1,100,35,2,15
+"Vent, dry",V-1,end,20,35,2,100
+Liquid,V-1,V 1,80,35,2,0
+Out A,end,,20,,1.5,100
+Out B,V 1,,,,1.5,0
