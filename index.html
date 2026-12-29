@@ -63,6 +63,7 @@ dialog label:focus-within{outline:3px solid #e4a72d}
 <label>Mass tolerance ± <input id="limit" inputmode="decimal" value="0" required> kg/h</label><button>Apply</button>
 </form>
 <p id="problem" role="alert"></p>
+<section id="groups" style="margin-bottom:20px" hidden></section>
 <div class="grid">
 <aside>
 <input id="query" type="search" aria-label="Find equipment or stream" placeholder="Find unit or stream">
@@ -81,11 +82,18 @@ dialog label:focus-within{outline:3px solid #e4a72d}
 <div class="bar"><h2>Stream table</h2><button id="cancel">Cancel</button></div>
 <p>One row per stream. Leave the source blank for a feed or the destination blank for a discharge. Use absolute bar and kg/h. Blank measurements stay unknown.</p>
 <div class="tools"><label class="button">Choose CSV<input type="file" accept=".csv,text/csv" id="file"></label>
-<button id="demo">Synthetic recycle</button><button id="partial">Synthetic missing data</button></div>
+<button id="trains">Synthetic parallel trains</button><button id="demo">Synthetic recycle</button><button id="partial">Synthetic missing data</button></div>
 <textarea id="raw" aria-label="CSV source" rows="11" spellcheck="false"></textarea>
 <p id="error" role="alert"></p>
 <button class="primary" id="run">Build sheets</button>
 </dialog>
+<script id="parallel" type="text/plain">stream,from,to,kg_h,temp_c,bar_a,vapor_mol_pct
+A-feed,,A1,100,,,
+A-transfer,A1,A2,99,,,
+A-out,A2,,98,,,
+B-feed,,B1,100,,,
+B-transfer,B1,B2,101,,,
+B-out,B2,,102,,,</script>
 <script id="sample" type="text/plain">stream,from,to,kg_h,temp_c,bar_a,vapor_mol_pct
 S-01,,M-101,800,26,3.2,0
 S-02,M-101,E-101,1000,29,3.1,0
@@ -151,7 +159,7 @@ function save(id,content,type){
 function load(text,tolerance,keep=false){
   const result=analyze(text,tolerance);
   const normalized=text.replace(/^\uFEFF/,'').replaceAll('\r','').trimEnd();
-  const name=normalized===demo?'Synthetic recycle loop':normalized===partial?'Synthetic missing data':'Imported or edited table';
+  const name=normalized===$('parallel').textContent?'Synthetic parallel trains':normalized===demo?'Synthetic recycle loop':normalized===partial?'Synthetic missing data':'Imported or edited table';
   const pages=book(result,name);
   report=result;csvText=text;trail=[];
   $('name').textContent=name;
@@ -159,14 +167,18 @@ function load(text,tolerance,keep=false){
   const b=result.boundary;
   $('boundary').textContent='Boundary · '+fmt(b.inKgH)+' in / '+fmt(b.outKgH)+' out · Δ '+sign(b.residualKgH)+' kg/h · '+b.status;
   const count=status=>result.units.filter(u=>u.status===status).length;
-  $('flags').textContent=count('Review')+' to review · '+count('Unknown')+' unknown';
+  const groupFlags=result.groups.filter(g=>g.status!=='Within tolerance').length;
+  $('flags').textContent='Units · '+count('Review')+' to review · '+count('Unknown')+' unknown'+
+    (result.groups.length>1?' · Group checks needing attention · '+groupFlags:'');
   $('query').value='';$('problem').textContent='';$('limit').value=result.toleranceKgH;
+  $('groups').hidden=result.groups.length<2;
+  $('groups').innerHTML=result.groups.length>1?StreamWalk.groupTable(result):'';
   const pick=keep&&report.units.find(u=>u.tag===current.tag);
   visit(pick||report.units.find(u=>u.status!=='Within tolerance')||report.units[0],false,false);
   save('book',pages,'text/html');save('json',JSON.stringify({...report,source:name},null,2),'application/json');
   save('csv',text,'text/csv');
 }
-$('focus').onclick=e=>{
+$('groups').onclick=$('focus').onclick=e=>{
   const anchor=e.target.closest('a');if(!anchor)return;
   e.preventDefault();
   const next=report.units.find(u=>u.id===anchor.hash.slice(1));
@@ -180,6 +192,7 @@ $('settings').onsubmit=e=>{
 function draft(text){$('raw').value=text;$('error').textContent=''}
 $('open').onclick=()=>{draft(csvText);$('editor').showModal()};
 $('cancel').onclick=()=>$('editor').close();
+$('trains').onclick=()=>draft($('parallel').textContent);
 $('demo').onclick=()=>draft(demo);
 $('partial').onclick=()=>draft(partial);
 $('run').onclick=()=>{

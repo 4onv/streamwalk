@@ -98,6 +98,25 @@ const StreamWalk = (() => {
         inKgH:a===null?null:a/1000,outKgH:b===null?null:b/1000,residualKgH:diff===null?null:diff/1000,
         status:diff===null?'Unknown':Math.abs(diff)>limit?'Review':'Within tolerance',reasons};
     }
+    // Boundary endpoints are not nodes. Each weakly connected component
+    // has its own external streams, even when the overall balance closes.
+    const remaining=new Set(units.keys()),groups=[];
+    for(const seed of units.keys()){
+      if(!remaining.delete(seed))continue;
+      const tags=[seed],inlets=[],outlets=[];
+      for(const tag of tags){
+        const unit=units.get(tag);
+        for(const stream of unit.inlets){
+          if(!stream.from)inlets.push(stream);
+          else if(remaining.delete(stream.from))tags.push(stream.from);
+        }
+        for(const stream of unit.outlets){
+          if(!stream.to)outlets.push(stream);
+          else if(remaining.delete(stream.to))tags.push(stream.to);
+        }
+      }
+      groups.push(account({number:groups.length+1,tags,inlets,outlets}));
+    }
     const accounts=[...units.values()].map(account);
     const indexed=new Map(accounts.map(u=>[u.tag,u]));
     const candidates=[];
@@ -113,7 +132,7 @@ const StreamWalk = (() => {
       });
     }
     return {schemaVersion:1,toleranceKgH:limit/1000,streams,boundary:account(boundary),
-      units:accounts,candidates};
+      units:accounts,candidates,groups};
   }
 
   function sheet(report,unit) {
@@ -185,6 +204,19 @@ const StreamWalk = (() => {
     .scroll{overflow:visible}table{font-size:10pt}th,td{padding:5px 3px;white-space:normal}
     tr,.branch{break-inside:avoid}
   }`;
+  function groupTable(r){
+    const ids=new Map(r.units.map(u=>[u.tag,u.id]));
+    const rows=r.groups.map(g=>{
+      const links=g.tags.map(tag=>'<a href="#'+ids.get(tag)+'">'+escape(tag)+'</a>').join(' · ');
+      return '<tr><td>'+g.number+'</td><td style="white-space:pre-wrap;overflow-wrap:anywhere">'+links+
+        '</td><td>'+fmt(g.inKgH)+'</td><td>'+fmt(g.outKgH)+'</td><td>'+sign(g.residualKgH)+'</td><td>'+
+        g.status+(g.reasons.length?' · '+g.reasons.join(', '):'')+'</td></tr>';
+    }).join('');
+    return '<h2>Connected groups</h2><p>Each group counts its own external flows only. Select a tag to inspect it.</p>'+
+      '<div class="scroll" role="region" aria-label="Group mass balances" tabindex="0"><table><thead><tr>'+
+      '<th>Group</th><th>Equipment</th><th>In kg/h</th><th>Out kg/h</th><th>Δ kg/h</th><th>Check</th>'+
+      '</tr></thead><tbody>'+rows+'</tbody></table></div>';
+  }
   function book(r,source='Imported CSV') {
     const b=r.boundary;
     return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
@@ -193,10 +225,11 @@ const StreamWalk = (() => {
       '<p>Boundary in − out: '+sign(b.residualKgH)+' kg/h · '+b.status+'. Unit checks needing review: '+
       r.units.filter(u=>u.status==='Review').length+'. Unknown: '+r.units.filter(u=>u.status==='Unknown').length+'.</p>'+
       '<p>Steady-state mass check only. A dash means unavailable. Check local residuals even when the overall total closes.</p>'+
+      (r.groups.length>1?groupTable(r):'')+
       '<nav class="index">'+r.units.map(u=>'<a href="#'+u.id+'">'+escape(u.tag)+' ('+u.status+')</a>').join('')+'</nav>'+
       r.units.map(u=>sheet(r,u)+'<a href="#index">Back to index</a>').join('')+'</body></html>';
   }
-  return {analyze,book,sheet,styles,fmt,sign,maxBytes};
+  return {analyze,book,sheet,groupTable,styles,fmt,sign,maxBytes};
 })();
 
 if(typeof module!=='undefined' && module.exports){
@@ -213,9 +246,9 @@ if(typeof module!=='undefined' && module.exports){
       if(!stat.isFile()||stat.size>StreamWalk.maxBytes)throw Error('Use a regular CSV file up to 1 MiB.');
       const raw=new TextDecoder('utf8',{fatal:true}).decode(fs.readFileSync(file));
       const result=StreamWalk.analyze(raw,tol[0]?.slice(12)??'0');
-      const label=/^(demo|partial)\.csv$/.test(require('node:path').basename(file))?'Example file · treat as synthetic':'Imported CSV';
+      const label=/^(demo|partial|trains)\.csv$/.test(require('node:path').basename(file))?'Example file · treat as synthetic':'Imported CSV';
       process.stdout.write((opts.has('--html')?StreamWalk.book(result,label):JSON.stringify(result,null,2))+'\n');
-      if(opts.has('--check')&&[result.boundary,...result.units].some(x=>x.status!=='Within tolerance'))process.exitCode=1;
+      if(opts.has('--check')&&[result.boundary,...result.units,...result.groups].some(x=>x.status!=='Within tolerance'))process.exitCode=1;
     }catch(err){console.error(err.message);process.exitCode=2}
   }
 }

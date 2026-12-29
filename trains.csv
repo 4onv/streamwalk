@@ -1,0 +1,7 @@
+stream,from,to,kg_h,temp_c,bar_a,vapor_mol_pct
+A-feed,,A1,100,,,
+A-transfer,A1,A2,99,,,
+A-out,A2,,98,,,
+B-feed,,B1,100,,,
+B-transfer,B1,B2,101,,,
+B-out,B2,,102,,,

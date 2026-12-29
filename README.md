@@ -15,7 +15,13 @@ StreamWalk turns a CSV into linked equipment sheets. Search by equipment or stre
 3. Use **Open or edit CSV** to try that change and rebuild. The boundary stays balanced. Both unit discrepancies disappear. Or load **Synthetic missing data** to see why an empty field cannot be treated as zero.
 4. Export **Linked HTML** for a self-contained, script-free report. Open the report locally and use your browser's print command for a PDF with page breaks between units. Large sheets can span multiple pages.
 
-The interactive release needs only [index.html](https://github.com/4onv/streamwalk/releases/latest/download/index.html). In a checkout, keep `walk.js` next to `index.html`. Both bundled CSVs are invented examples. Downloads include the input data. Treat exported files as private if the streams are proprietary.
+The interactive release needs only [index.html](https://github.com/4onv/streamwalk/releases/latest/download/index.html). In a checkout, keep `walk.js` next to `index.html`. All three bundled CSVs are invented examples. Downloads include the input data. Treat exported files as private if the streams are proprietary.
+
+## Check independent process trains
+
+Open **Synthetic parallel trains** or run `node walk.js trains.csv --check --tolerance=1`. The four individual units are within ±1 kg/h and overall feed equals discharge. Yet train A has a +2 kg/h discrepancy and train B has −2 kg/h. The group checks flag both and the command exits 1.
+
+Each connected group contains units linked by internal material streams in either direction. Blank endpoints never join groups. Only external streams count toward a group's boundary. A closed recycle without a feed or discharge has an unknown boundary. Group numbers follow first appearance in the CSV. Use equipment tags for comparisons across files. JSON always lists `groups`. Multi-group reports include a linked balance table.
 
 ## Input
 
@@ -52,7 +58,7 @@ node walk.js demo.csv --check --tolerance=5
 node --test
 ```
 
-The third command intentionally exits 1. With `--check`, any unknown or out-of-tolerance balance, including the boundary, exits 1 after printing the report. Invalid input or usage exits 2. Otherwise the exit code is 0. JSON includes the original row numbers, per-unit stream IDs, boundary totals, reasons for unknown balances and candidate changes.
+The third command intentionally exits 1. With `--check`, any unknown or out-of-tolerance balance, including overall and group boundaries, exits 1 after printing the report. Invalid input or usage exits 2. Otherwise the exit code is 0. JSON includes the original row numbers, per-unit stream IDs, boundary totals, reasons for unknown balances and candidate changes.
 
 ## Interpretation
 

@@ -123,3 +123,27 @@ test('parallel streams give independent alternatives and exclude negative hypoth
   assert.deepEqual(analyze(a.replace('p,B,,10','p,B,,10.001')).candidates,[]);
   assert.deepEqual(analyze(partial).candidates,[]);
 });
+
+test('separate process train errors cannot cancel in a passing check',()=>{
+  const text=fs.readFileSync(__dirname+'/trains.csv','utf8');
+  const r=analyze(text,1);
+  assert.ok(r.units.every(u=>u.status==='Within tolerance'));
+  assert.equal(r.boundary.residualKgH,0);
+  assert.deepEqual(r.groups.map(g=>g.residualKgH),[2,-2]);
+  assert.equal(cli('trains.csv','--check','--tolerance=1').status,1);
+  assert.equal(cli('trains.csv','--check','--tolerance=2').status,0);
+  assert.match(book(r),/Connected groups/);
+});
+test('traverse both ways and keep a closed recycle separate',()=>{
+  const r=analyze(input('x,C,A,2,,,','y,B,C,2,,,','p,A,,2,,,','f,,B,2,,,','a,D,E,3,,,','b,E,D,3,,,'));
+  assert.deepEqual(r.groups[0].tags.sort(),['A','B','C']);
+  assert.equal(r.groups[0].residualKgH,0);
+  assert.equal(r.groups[1].status,'Unknown');
+  assert.equal(r.groups.length,2);
+});
+test('missing flows and HTML escaping stay local to the affected group',()=>{
+  const r=analyze(input('a,,<unit>,,,,','b,<unit>,,1,,,','c,,ok,2,,,','d,ok,,2,,,'));
+  assert.equal(r.groups[0].status,'Unknown');
+  assert.equal(r.groups[1].status,'Within tolerance');
+  assert.doesNotMatch(book(r),/<unit>/);
+});
